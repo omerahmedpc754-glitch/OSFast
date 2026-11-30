@@ -1,33 +1,16 @@
-# OS Fast
+## Install
 
-A simple installer for Zorin OS and other Debian-based systems, made for people switching from Windows.
+1. Download this repo as a zip (green Code button, then Download ZIP) and unzip it.
+2. Move the unzipped folder to where you want to keep OS Fast. Don't move it after step 4.
+3. Right click install.sh, choose Properties, open the Permissions tab, and tick "Allow executing file as program".
+4. Right click install.sh again and choose Run as a Program. A terminal opens and says DONE when it's finished (it may ask for your password to install Python Tkinter).
 
-Instead of guessing terminal commands, you just:
-1. Select the folder with your file
-2. Select the file
-3. Press OK
+## Open OS Fast
 
-OS Fast then installs it for you in a terminal window.
+Press the Super key and search for OS Fast. Click it, and you're ready.
 
-## Supported file types
-- .deb (installed with dpkg, missing dependencies fixed automatically)
-- .AppImage (saved and added to the app menu)
-- .zip and .tar.gz / .tgz (unpacked into an OSFastApps folder)
-- .sh (run as a script)
+You may also see an OS Fast icon on your Desktop. If it doesn't open on double click, right click it, choose Properties, open Permissions, and tick "Allow executing file as program". You can use either icon.
 
-## Requirements
-- Python 3 with Tkinter (sudo apt install python3-tk)
-- gnome-terminal
+## Moved the folder?
 
-## How to run
-Keep both files in the same folder, then run:
-
-python3 quick_installer_gui.py
-
-## Files
-- quick_installer_gui.py: the window
-- install_runner.py: does the installing
-
-## Safety
-System folders like /usr and /etc are blocked as install targets.
-```
+Run install.sh again from the new location.
