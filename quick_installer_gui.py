@@ -10,7 +10,7 @@ SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 RUNNER_PATH = os.path.join(SCRIPT_DIR, "install_runner.py")
 
 # Set your tutorial video link or local video file path here
-TUTORIAL_URL_OR_PATH = "https://www.youtube.com/"
+TUTORIAL_URL_OR_PATH = "https://www.youtube.com/watch?v=y_2H0d1ABu4"
 
 BLOCKED_ROOT_PATHS = {
     "/",
