@@ -1,9 +1,0 @@
-[Desktop Entry]
-Version=1.0
-Type=Application
-Name=OS Fast
-Comment=Simple folder and file installer for Zorin OS
-Exec=env PYTHONPATH="$PWD" python3 "$PWD/quick_installer_gui.py"
-Icon=system-software-install
-Terminal=false
-Categories=Utility;System;
