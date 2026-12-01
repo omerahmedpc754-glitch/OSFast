@@ -1,0 +1,150 @@
+#!/bin/bash
+# OS Fast 2.0: smart right-click installer
+# Handles .deb, .zip, .rar, .7z, .tar.*, .AppImage, .run, .sh
+# Runs in a terminal, like doing it by hand.
+
+# Always work with the full path, so apt treats it as a local file.
+FILE="$(realpath "$1" 2>/dev/null)"
+
+if [ -z "$FILE" ] || [ ! -f "$FILE" ]; then
+  zenity --error --title="OS Fast" --text="No file selected." 2>/dev/null
+  exit 1
+fi
+
+# If we are not inside a terminal yet, reopen ourselves in one.
+if [ -z "$OSFAST_IN_TERM" ]; then
+  export OSFAST_IN_TERM=1
+  if command -v gnome-terminal >/dev/null 2>&1; then
+    exec gnome-terminal --wait -- bash "$0" "$FILE"
+  elif command -v x-terminal-emulator >/dev/null 2>&1; then
+    exec x-terminal-emulator -e bash "$0" "$FILE"
+  else
+    notify-send "OS Fast" "No terminal found."
+    exit 1
+  fi
+fi
+
+DIR="$(dirname "$FILE")"
+NAME="$(basename "$FILE")"
+LOWER="$(echo "$NAME" | tr '[:upper:]' '[:lower:]')"
+RESULT_DIR="$DIR"
+STATUS=1
+MESSAGE=""
+UNSUPPORTED=0
+
+# Installs a helper tool only if it is missing.
+# $1 = command to look for, $2 = apt package that provides it
+need() {
+  if ! command -v "$1" >/dev/null 2>&1; then
+    echo "Installing helper tool: $2"
+    sudo apt install -y "$2"
+  fi
+}
+
+# Asks before running a program the user downloaded.
+confirm_run() {
+  zenity --question --title="OS Fast" \
+    --text="This will run $NAME as a program on your computer.\n\nOnly continue if you trust where it came from." \
+    --ok-label="Run it" --cancel-label="Cancel" 2>/dev/null
+}
+
+echo "OS Fast: working on $NAME"
+echo "-----------------------------------"
+
+case "$LOWER" in
+  *.deb)
+    sudo apt install -y "$FILE"
+    STATUS=$?
+    RESULT_DIR="/usr/share/applications"
+    MESSAGE="$NAME was installed. Find it in your app menu."
+    ;;
+  *.zip)
+    TARGET="$DIR/${NAME%.*}"
+    need unzip unzip
+    mkdir -p "$TARGET" && unzip -o "$FILE" -d "$TARGET"
+    STATUS=$?
+    RESULT_DIR="$TARGET"
+    MESSAGE="$NAME was extracted to: $TARGET"
+    ;;
+  *.rar)
+    TARGET="$DIR/${NAME%.*}"
+    need unar unar
+    unar -d -o "$DIR" "$FILE"
+    STATUS=$?
+    RESULT_DIR="$TARGET"
+    MESSAGE="$NAME was extracted to: $TARGET"
+    ;;
+  *.7z)
+    TARGET="$DIR/${NAME%.*}"
+    need 7z p7zip-full
+    mkdir -p "$TARGET" && 7z x -y -o"$TARGET" "$FILE"
+    STATUS=$?
+    RESULT_DIR="$TARGET"
+    MESSAGE="$NAME was extracted to: $TARGET"
+    ;;
+  *.tar.gz|*.tgz|*.tar.xz|*.tar.bz2|*.tar)
+    TARGET="$DIR/${NAME%%.tar*}"
+    mkdir -p "$TARGET" && tar -xf "$FILE" -C "$TARGET"
+    STATUS=$?
+    RESULT_DIR="$TARGET"
+    MESSAGE="$NAME was extracted to: $TARGET"
+    ;;
+  *.gz)
+    TARGET="$DIR/${NAME%.*}_extracted"
+    mkdir -p "$TARGET" && gzip -dc "$FILE" > "$TARGET/${NAME%.*}"
+    STATUS=$?
+    RESULT_DIR="$TARGET"
+    MESSAGE="$NAME was unpacked to: $TARGET"
+    ;;
+  *.appimage)
+    chmod +x "$FILE"
+    STATUS=$?
+    RESULT_DIR="$DIR"
+    MESSAGE="$NAME is now executable. Double-click it to run it. It stays in: $DIR"
+    ;;
+  *.sh)
+    if confirm_run; then
+      (cd "$DIR" && bash "$FILE")
+      STATUS=$?
+      MESSAGE="$NAME finished running."
+    else
+      echo "Cancelled."
+      exit 0
+    fi
+    ;;
+  *.run)
+    if confirm_run; then
+      chmod +x "$FILE"
+      (cd "$DIR" && "$FILE")
+      STATUS=$?
+      MESSAGE="$NAME finished running."
+    else
+      echo "Cancelled."
+      exit 0
+    fi
+    ;;
+  *.rpm)
+    UNSUPPORTED=1
+    MESSAGE="$NAME is an RPM package, which is made for Fedora and similar systems, not Zorin. Look for a .deb or an AppImage of the same app instead."
+    ;;
+  *)
+    UNSUPPORTED=1
+    MESSAGE="OS Fast does not know how to handle this file type yet: $NAME"
+    ;;
+esac
+
+echo "-----------------------------------"
+
+if [ "$UNSUPPORTED" -eq 1 ]; then
+  zenity --info --title="OS Fast" --text="$MESSAGE" 2>/dev/null
+elif [ "$STATUS" -eq 0 ]; then
+  if zenity --question --title="OS Fast" --text="$MESSAGE" \
+       --ok-label="Open Folder" --cancel-label="Close" 2>/dev/null; then
+    xdg-open "$RESULT_DIR" >/dev/null 2>&1
+  fi
+else
+  zenity --error --title="OS Fast" \
+    --text="Something went wrong with $NAME.\n\nCheck the terminal window for the exact error." 2>/dev/null
+  echo "Press Enter to close this window."
+  read -r
+fi
