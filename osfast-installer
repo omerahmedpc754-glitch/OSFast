@@ -1,0 +1,238 @@
+
+#!/bin/bash
+# OS Fast Installer
+# Smart right-click installer for Zorin OS and Ubuntu-based systems.
+
+FILE="$(realpath "$1" 2>/dev/null)"
+
+if [ -z "$FILE" ] || [ ! -f "$FILE" ]; then
+    zenity --error --title="OS Fast Installer" \
+        --text="No valid file selected." 2>/dev/null
+    exit 1
+fi
+
+# Open in a terminal.
+if [ -z "$OSFAST_IN_TERM" ]; then
+    export OSFAST_IN_TERM=1
+
+    if command -v gnome-terminal >/dev/null 2>&1; then
+        exec gnome-terminal --wait -- bash "$0" "$FILE"
+    elif command -v x-terminal-emulator >/dev/null 2>&1; then
+        exec x-terminal-emulator -e bash "$0" "$FILE"
+    else
+        notify-send "OS Fast Installer" "No terminal found."
+        exit 1
+    fi
+fi
+
+DIR="$(dirname "$FILE")"
+NAME="$(basename "$FILE")"
+LOWER="$(printf '%s' "$NAME" | tr '[:upper:]' '[:lower:]')"
+
+STATUS=1
+MESSAGE=""
+RESULT_DIR="$DIR"
+
+# Choose an extraction or storage folder.
+choose_folder() {
+    zenity --file-selection --directory \
+        --title="Choose destination folder for $NAME" \
+        --filename="$DIR/" 2>/dev/null
+}
+
+# Confirm before executing downloaded scripts.
+confirm_run() {
+    zenity --question \
+        --title="OS Fast Installer" \
+        --text="This will run $NAME as a program on your computer.\n\nOnly continue if you trust its source." \
+        --ok-label="Run it" \
+        --cancel-label="Cancel" 2>/dev/null
+}
+
+# Install helper tools only when needed.
+need() {
+    if ! command -v "$1" >/dev/null 2>&1; then
+        echo "Installing required helper: $2"
+        sudo apt install -y "$2" || return 1
+    fi
+}
+
+echo "OS Fast Installer"
+echo "Working on: $NAME"
+echo "-----------------------------------"
+
+case "$LOWER" in
+
+    # DEB: Let APT and the operating system manage installation.
+    *.deb)
+        echo "Installing DEB package using APT..."
+        sudo apt install -y "$FILE"
+        STATUS=$?
+        RESULT_DIR="/usr/share/applications"
+        MESSAGE="DEB package installation"
+        ;;
+
+    # ZIP archive.
+    *.zip)
+        DEST="$(choose_folder)"
+        [ -z "$DEST" ] && { echo "Cancelled."; exit 0; }
+
+        need unzip unzip || exit 1
+
+        TARGET="$DEST/${NAME%.*}"
+        mkdir -p "$TARGET" &&
+            unzip -o "$FILE" -d "$TARGET"
+        STATUS=$?
+        RESULT_DIR="$TARGET"
+        MESSAGE="ZIP extraction"
+        ;;
+
+    # RAR archive.
+    *.rar)
+        DEST="$(choose_folder)"
+        [ -z "$DEST" ] && { echo "Cancelled."; exit 0; }
+
+        need unar unar || exit 1
+
+        TARGET="$DEST/${NAME%.*}"
+        mkdir -p "$TARGET" &&
+            unar -o "$TARGET" "$FILE"
+        STATUS=$?
+        RESULT_DIR="$TARGET"
+        MESSAGE="RAR extraction"
+        ;;
+
+    # 7Z archive.
+    *.7z)
+        DEST="$(choose_folder)"
+        [ -z "$DEST" ] && { echo "Cancelled."; exit 0; }
+
+        need 7z p7zip-full || exit 1
+
+        TARGET="$DEST/${NAME%.*}"
+        mkdir -p "$TARGET" &&
+            7z x "$FILE" "-o$TARGET" -y
+        STATUS=$?
+        RESULT_DIR="$TARGET"
+        MESSAGE="7Z extraction"
+        ;;
+
+    # TAR archives.
+    *.tar.gz|*.tgz|*.tar.xz|*.tar.bz2|*.tar)
+        DEST="$(choose_folder)"
+        [ -z "$DEST" ] && { echo "Cancelled."; exit 0; }
+
+        if [[ "$LOWER" == *.tar.gz ]]; then
+            STEM="${NAME%.tar.gz}"
+        elif [[ "$LOWER" == *.tgz ]]; then
+            STEM="${NAME%.tgz}"
+        elif [[ "$LOWER" == *.tar.xz ]]; then
+            STEM="${NAME%.tar.xz}"
+        elif [[ "$LOWER" == *.tar.bz2 ]]; then
+            STEM="${NAME%.tar.bz2}"
+        else
+            STEM="${NAME%.tar}"
+        fi
+
+        TARGET="$DEST/$STEM"
+        mkdir -p "$TARGET" &&
+            tar -xf "$FILE" -C "$TARGET"
+        STATUS=$?
+        RESULT_DIR="$TARGET"
+        MESSAGE="TAR extraction"
+        ;;
+
+    # Single GZ compressed file.
+    *.gz)
+        DEST="$(choose_folder)"
+        [ -z "$DEST" ] && { echo "Cancelled."; exit 0; }
+
+        TARGET="$DEST/${NAME%.gz}"
+        gzip -dc "$FILE" > "$TARGET"
+        STATUS=$?
+        RESULT_DIR="$DEST"
+        MESSAGE="GZ extraction"
+        ;;
+
+    # AppImage: Copy to selected folder and make executable.
+    *.appimage)
+        DEST="$(choose_folder)"
+        [ -z "$DEST" ] && { echo "Cancelled."; exit 0; }
+
+        cp "$FILE" "$DEST/$NAME"
+        STATUS=$?
+
+        if [ "$STATUS" -eq 0 ]; then
+            chmod +x "$DEST/$NAME"
+            STATUS=$?
+        fi
+
+        RESULT_DIR="$DEST"
+        MESSAGE="AppImage setup"
+        ;;
+
+    # Shell scripts: Let the script manage its own installation.
+    *.sh)
+        if confirm_run; then
+            echo "Running shell script..."
+            (cd "$DIR" && bash "$FILE")
+            STATUS=$?
+            MESSAGE="Shell script execution"
+        else
+            echo "Cancelled."
+            exit 0
+        fi
+        ;;
+
+    # RUN installers: Let the installer manage its own installation.
+    *.run)
+        if confirm_run; then
+            chmod +x "$FILE" || exit 1
+            echo "Running installer..."
+            (cd "$DIR" && "$FILE")
+            STATUS=$?
+            MESSAGE="RUN installer execution"
+        else
+            echo "Cancelled."
+            exit 0
+        fi
+        ;;
+
+    # Unsupported RPM packages.
+    *.rpm)
+        zenity --info --title="OS Fast Installer" \
+            --text="$NAME is an RPM package, designed for Fedora and similar systems. Look for a DEB or AppImage version instead." \
+            2>/dev/null
+        exit 0
+        ;;
+
+    # Unknown file types.
+    *)
+        zenity --error --title="OS Fast Installer" \
+            --text="Unsupported file type: $NAME" 2>/dev/null
+        exit 1
+        ;;
+esac
+
+echo "-----------------------------------"
+
+if [ "$STATUS" -eq 0 ]; then
+    echo "$MESSAGE completed successfully."
+
+    if zenity --question \
+        --title="OS Fast Installer" \
+        --text="$MESSAGE completed successfully.\n\nWould you like to open the folder?" \
+        --ok-label="Open Folder" \
+        --cancel-label="Close" 2>/dev/null; then
+        xdg-open "$RESULT_DIR" >/dev/null 2>&1
+    fi
+else
+    zenity --error \
+        --title="OS Fast Installer" \
+        --text="$MESSAGE failed.\n\nCheck the terminal for details." 2>/dev/null
+    echo "Operation failed. Exit code: $STATUS"
+fi
+
+echo ""
+read -r -p "Press Enter to close."
+
